@@ -76,6 +76,13 @@ export class Joins<TableDefinition = unknown, ColumnDefinition = unknown>
 
 	addJoin(join: Join<TableDefinition, ColumnDefinition>, columnPath?: string): void
 	{
+		if ((columnPath !== undefined) && this.joinsByColumnPath.has(columnPath)) {
+			throw new Error(`Duplicate join path '${columnPath}'`)
+		}
+		if (join.rightAlias && ((join.rightAlias === this.rootAlias())
+			|| this.orderedJoins.some(existing => existing.rightAlias === join.rightAlias))) {
+			throw new Error(`Duplicate join alias '${join.rightAlias}'`)
+		}
 		if (!join.rightAlias) join.rightAlias = this.nextAlias()
 		this.orderedJoins.push(join)
 		if (columnPath !== undefined) {
@@ -259,7 +266,10 @@ export class Joins<TableDefinition = unknown, ColumnDefinition = unknown>
 
 	private nextAlias(): string
 	{
-		return `${this.aliasPrefix}t${this.aliasCounter ++}`
+		let alias: string
+		do { alias = `${this.aliasPrefix}t${this.aliasCounter ++}` }
+		while (this.orderedJoins.some(join => join.rightAlias === alias))
+		return alias
 	}
 
 	private rememberColumnDefinitions(tableDefinition: TableDefinition): void

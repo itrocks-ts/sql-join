@@ -61,8 +61,8 @@ The framework supplies these mappings in its composition root:
   [SQL JOIN reflection adapter](https://github.com/itrocks-ts/framework/blob/main/src/sql-join-dependencies.ts).
 - `componentOf` is supplied directly by
   [`componentOf` from `@itrocks/composition`](https://github.com/itrocks-ts/composition#componentof).
-- `isCollection` checks whether the reflected property type is a collection.
-- `isScalar` checks whether the reflected property has no target table.
+- `isCollection` reads reflected relation target multiplicity.
+- `isScalar` distinguishes scalar metadata from relations, rejecting unresolved or ambiguous targets.
 - `requiredOf` is supplied directly by
   [`requiredOf` from `@itrocks/required`](https://github.com/itrocks-ts/required#requiredof).
 - `storedAsValueOf` uses
@@ -72,3 +72,35 @@ The framework supplies these mappings in its composition root:
 See the current
 [`bind()` implementation](https://github.com/itrocks-ts/framework/blob/main/src/dependencies.ts)
 for the source of truth.
+
+## Relationship planning dependencies
+
+`RelationshipGraph` uses the same metadata port as `Joins`, with two additional hooks:
+
+- `multiplicityOf(definition)` returns `one`, `many` or `unknown` for every path segment, including scalar collections.
+  The default maps `isCollection` to `many`, otherwise `one`.
+- `relationshipOf(table, column, definition)` returns a `Relationship` with physical endpoint columns, optional link
+  table mapping, target multiplicity, optionality and optional logical inverse/cardinality facts.
+  The default reuses `isCollection`, `componentOf`, `rightColumnDefinitionOf`, `columnOf` and `requiredOf`.
+  Direct relations join the local column to target `id`; inverse collections/components join local `id` to the
+  back-reference column. Missing back-references reject explicitly.
+
+A consumer may supply a neutral schema adapter without reflection or framework imports:
+
+```ts
+sqlJoinDependsOn<TableDefinition, ColumnDefinition>({
+	relationshipOf: (table, name, property) => ({
+		leftColumn: 'id',
+		multiplicity: 'many',
+		optional: true,
+		rightColumn: 'id',
+		through: { table: 'order_tag', leftColumn: 'order_id', rightColumn: 'tag_id' }
+	})
+})
+```
+
+The framework binds both hooks through its public `@itrocks/framework/sql-relationships` adapter.
+It reuses `reflect-path` multiplicity and relation facts, `Component`/`Composite` back-references and existing MySQL
+link naming. Its schema mapping hook handles custom tables/columns and otherwise ambiguous relationships.
+See the [framework adapter documentation](https://github.com/itrocks-ts/framework/blob/main/docs/sql-relationships.md).
+The graph never derives physical identifiers from user path text. Metadata names are quoted by `quoteIdentifier`.

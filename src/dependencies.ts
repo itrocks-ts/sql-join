@@ -1,3 +1,6 @@
+import { defaultRelationshipOf } from './relationship'
+import { Multiplicity }          from './relationship'
+import { Relationship }          from './relationship'
 
 export type ColumnDefinitions<ColumnDefinition> = Readonly<Record<string, ColumnDefinition>>
 
@@ -8,7 +11,9 @@ export type Dependencies<TableDefinition, ColumnDefinition> = {
 	componentOf:             (tableDefinition: TableDefinition, column: string) => boolean
 	isCollection:            (columnDefinition: ColumnDefinition) => boolean
 	isScalar:                (columnDefinition: ColumnDefinition) => boolean
+	multiplicityOf?:         (definition: ColumnDefinition) => Multiplicity
 	quoteIdentifier:         (identifier: string) => string
+	relationshipOf?:         (table: TableDefinition, column: string, definition: ColumnDefinition) => Relationship
 	renderSql:               (value: unknown) => string
 	requiredOf:              (tableDefinition: TableDefinition, column: string) => boolean
 	rightColumnDefinitionOf: (columnDefinition: ColumnDefinition) => ColumnDefinition | undefined
@@ -48,7 +53,8 @@ function asFreeTableDefinition(tableDefinition: unknown): FreeTableDefinition
 
 function defaultColumnDefinitionOf(tableDefinition: unknown, column: string): unknown | undefined
 {
-	return depends.columnDefinitionsOf(tableDefinition)[column]
+	const definitions = depends.columnDefinitionsOf(tableDefinition)
+	return Object.hasOwn(definitions, column) ? definitions[column] : undefined
 }
 
 function defaultColumnDefinitionsOf(tableDefinition: unknown): ColumnDefinitions<unknown>
@@ -120,7 +126,9 @@ export const depends: Dependencies<unknown, unknown> = {
 	isCollection:              columnDefinition => Boolean(asFreeColumnDefinition(columnDefinition).multiple)
 		|| (asFreeColumnDefinition(columnDefinition).kind === 'collection'),
 	isScalar:                  defaultIsScalar,
+	multiplicityOf:            definition => depends.isCollection(definition) ? 'many' : 'one',
 	quoteIdentifier:           identifier => '`' + identifier.replaceAll('`', '``') + '`',
+	relationshipOf:            defaultRelationshipOf,
 	renderSql:                 value => String(value),
 	requiredOf:                defaultRequiredOf,
 	rightColumnDefinitionOf:   columnDefinition => asFreeColumnDefinition(columnDefinition).right,

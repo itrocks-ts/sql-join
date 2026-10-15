@@ -318,10 +318,48 @@ package also exports the `JoinOptions` type.
 
 ## Limitations
 
-- Automatic path resolution currently supports object relationships and
-  one-to-many collections/components. Many-to-many join tables, inverse paths,
-  polymorphic storage, and link classes are not resolved automatically.
+- Incremental `Joins` resolves direct relationships and collections/components.
+  `RelationshipGraph` additionally supports explicit inverse and link mappings.
+  Polymorphic storage and link domain classes require a suitable metadata adapter.
 - `FULL OUTER JOIN` is not supported. Explicit joins accept `INNER`, `LEFT`,
   and `RIGHT`; generated relationship joins use only `INNER` or `LEFT`.
 - This package renders join clauses only. It does not build complete queries,
   bind parameters, or sanitize SQL fragments passed to `Subquery`.
+
+## Deterministic relationship graph
+
+`RelationshipGraph<T, C>` plans a complete set of projection, criterion and ordering paths together.
+Pass all paths to its constructor; it deduplicates and sorts them before allocating table aliases.
+
+```ts
+import { RelationshipGraph } from '@itrocks/sql-join'
+
+const graph = new RelationshipGraph(orders, ['lines.quantity', 'customer.name', 'customer'])
+const customer = graph.getPath('customer')
+console.log(customer.alias) // t1
+console.log(graph.getPath('lines.quantity').multiplicity) // many
+```
+
+The constructor accepts `(rootDefinition, paths = [], aliasPrefix = '')`. `rootAlias()` returns `t0`, including
+any prefix. `getPath(path)` returns a `GraphPath<T, C>` containing its property definition, final table alias,
+parent path, accumulated `multiplicity` and `optional` state, optional target table definition and relationship
+facts. A scalar's alias is its owning table alias. Unknown or unregistered paths throw `RelationshipError`.
+`getPaths()` returns a map copy. Paths and relationship facts are frozen.
+
+A relationship path also exposes its `joins`: one physical `Join` for direct/inverse relationships, two for a link
+relationship. The intermediate link step has no domain table definition; the final step has the logical target.
+`getOrderedJoins()` returns these steps in dependency order; `toSql()` renders all of them using the existing dialect
+hook. Distinct full paths to the same type have distinct aliases. Descendants of optional ancestors stay left joined.
+
+`Relationship`, `RelationshipMapping` and `Multiplicity` are public types. Mappings contain `leftColumn`,
+`rightColumn` and optional `through: { table, leftColumn, rightColumn }`, all physical metadata names.
+Facts also contain `multiplicity: 'one' | 'many' | 'unknown'`, `optional`, and optional logical `cardinality`/`inverse`.
+See [dependency configuration](docs/dependencies.md) for the adapter hooks.
+`RelationshipError(code, path, options?)` exposes `invalid-path`, `ambiguous-type` or `unsupported-relationship`;
+`options` accepts a native error cause. Invalid paths/mappings fail during graph construction, before SQL rendering.
+
+The graph plans relationships; it does not choose a projection policy, compile predicates or guarantee unique root
+rows when rendering plural joins. Query builders use the per-path facts to reject plural projections and build
+correlated scopes for plural criteria. Root counting, pagination and hydration belong to those consumers.
+The incremental `Joins` API retains registration order and its original direct/collection resolution semantics.
+Its explicit aliases must be unique, including the root alias; generated aliases skip existing explicit aliases.
