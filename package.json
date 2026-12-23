@@ -48,5 +48,5 @@
 		"test": "npm run test:types && tsx --test --test-isolation=none test/sql-join.test.ts && npm run build && node --test --test-isolation=none test/property-select.test.mjs",
 		"test:types": "tsc --ignoreConfig --module nodenext --noEmit --types node test/*.test.ts"
 	},
-	"version": "0.2.0"
+	"version": "0.3.0"
 }

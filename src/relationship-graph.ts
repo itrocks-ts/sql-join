@@ -75,11 +75,12 @@ export class RelationshipGraph<T = unknown, C = unknown>
 		const column     = path.slice(dot + 1)
 		const parent     = parentPath ? this.resolve(parentPath) : undefined
 		const table      = parent ? parent.tableDefinition : this.root
-		if (table === undefined) throw new RelationshipError('invalid-path', path)
 		const dep        = this.dependencies
-		const definition = dep.columnDefinitionOf(table, column)
+		const embedded   = parent && dep.embeddedColumnOf?.(parent.definition, column)
+		if ((table === undefined) && !embedded) throw new RelationshipError('invalid-path', path)
+		const definition = embedded ?? dep.columnDefinitionOf(table!, column)
 		if (definition === undefined) throw new RelationshipError('invalid-path', path)
-		let alias          = parent?.alias ?? this.rootAlias()
+		let alias             = parent?.alias ?? this.rootAlias()
 		const ownMultiplicity = dep.multiplicityOf?.(definition) ?? (dep.isCollection(definition) ? 'many' : 'one')
 		let multiplicity = (parent?.multiplicity === 'many') || (ownMultiplicity === 'many') ? 'many' as const
 			: (parent?.multiplicity === 'unknown') || (ownMultiplicity === 'unknown') ? 'unknown' as const : 'one' as const
@@ -87,10 +88,10 @@ export class RelationshipGraph<T = unknown, C = unknown>
 		let relationship: Relationship | undefined
 		let target: T | undefined
 		const joins: Join<T | undefined, C>[] = []
-		if (!dep.isScalar(definition) && !dep.storedAsValueOf(definition)) {
+		if (!embedded && !dep.isScalar(definition) && !dep.storedAsValueOf(definition)) {
 			target = dep.tableDefinitionOf(definition)
 			if (target === undefined) throw new RelationshipError('unsupported-relationship', path)
-			const supplied = (dep.relationshipOf ?? defaultRelationshipOf)(table, column, definition)
+			const supplied = (dep.relationshipOf ?? defaultRelationshipOf)(table!, column, definition)
 			relationship = Object.freeze({ ...supplied,
 				through: supplied.through ? Object.freeze({ ...supplied.through }) : undefined
 			})
@@ -101,14 +102,14 @@ export class RelationshipGraph<T = unknown, C = unknown>
 			}
 			multiplicity = (multiplicity === 'many') || (relationship.multiplicity === 'many') ? 'many'
 				: (multiplicity === 'unknown') || (relationship.multiplicity === 'unknown') ? 'unknown' : 'one'
-			optional ||= relationship.optional
-			const mode = optional ? JoinMode.left : JoinMode.inner
-			let leftTable = dep.tableOf(table)
-			let leftDefinition: T | undefined = table
-			let leftColumn = relationship.leftColumn
+			optional           ||= relationship.optional
+			let   leftColumn     = relationship.leftColumn
+			let   leftDefinition = table
+			let   leftTable      = dep.tableOf(table!)
+			const mode           = optional ? JoinMode.left : JoinMode.inner
 			if (relationship.through) {
 				const through = relationship.through
-				const link = new Join<T | undefined, C>({
+				const link    = new Join<T | undefined, C>({
 					leftAlias: alias, leftColumn, leftTable, leftTableDefinition: leftDefinition, mode,
 					rightAlias: this.nextAlias(), rightColumn: through.leftColumn, rightTable: through.table,
 					rightTableDefinition: undefined, type: JoinType.link

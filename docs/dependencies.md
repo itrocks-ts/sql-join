@@ -104,3 +104,9 @@ It reuses `reflect-path` multiplicity and relation facts, `Component`/`Composite
 link naming. Its schema mapping hook handles custom tables/columns and otherwise ambiguous relationships.
 See the [framework adapter documentation](https://github.com/itrocks-ts/framework/blob/main/docs/sql-relationships.md).
 The graph never derives physical identifiers from user path text. Metadata names are quoted by `quoteIdentifier`.
+
+## Embedded values
+
+The optional `embeddedColumnOf(parentDefinition, name)` dependency resolves a child stored inside a value column.
+The graph retains the parent SQL alias and creates no relationship join for that child. Return `undefined` when the
+parent is not an embedded value or the child is unknown.

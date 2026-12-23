@@ -9,6 +9,7 @@ export type Dependencies<TableDefinition, ColumnDefinition> = {
 	columnDefinitionsOf:     (tableDefinition: TableDefinition) => ColumnDefinitions<ColumnDefinition>
 	columnOf:                (columnDefinition: ColumnDefinition) => string
 	componentOf:             (tableDefinition: TableDefinition, column: string) => boolean
+	embeddedColumnOf?:       (parent: ColumnDefinition, column: string) => ColumnDefinition | undefined
 	isCollection:            (columnDefinition: ColumnDefinition) => boolean
 	isScalar:                (columnDefinition: ColumnDefinition) => boolean
 	multiplicityOf?:         (definition: ColumnDefinition) => Multiplicity
